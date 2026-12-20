@@ -3,6 +3,7 @@ import { usePathname } from './lib/router';
 import { normalizeSlug } from './lib/slug';
 import { HomePage } from './pages/HomePage';
 import { EditorPage } from './pages/EditorPage';
+import { Sidebar } from './components/Sidebar';
 
 export function App() {
   const pathname = usePathname();
@@ -10,7 +11,17 @@ export function App() {
 
   return (
     <>
-      {slug ? <EditorPage key={slug} slug={slug} /> : <HomePage />}
+      {slug ? (
+        // The sidebar sits outside the keyed editor so it keeps its state across pages.
+        <div className="app-shell">
+          <Sidebar currentSlug={slug} />
+          <main className="app-main">
+            <EditorPage key={slug} slug={slug} />
+          </main>
+        </div>
+      ) : (
+        <HomePage />
+      )}
       <UpdatePrompt />
     </>
   );

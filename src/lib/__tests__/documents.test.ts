@@ -1,12 +1,19 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { db } from '../db';
-import { deleteDocument, getOrCreateDocument, listDocuments, saveDocumentContent } from '../documents';
+import { deleteDocument, draftDocument, findDocument, listDocuments, saveDocumentContent } from '../documents';
 import { createBackup, importDocuments, parseBackup } from '../backup';
 import { normalizeSlug, slugToPath } from '../slug';
 
 beforeEach(async () => {
   await db.documents.clear();
 });
+
+/** Stores a document with the given content and returns it. */
+async function put(slug: string, content = 'x') {
+  const draft = draftDocument(slug);
+  await saveDocumentContent(draft, content);
+  return (await findDocument(slug))!;
+}
 
 describe('slug', () => {
   it('normalizes URL paths', () => {
@@ -23,30 +30,36 @@ describe('slug', () => {
 });
 
 describe('documents', () => {
-  it('creates an empty document for an unknown slug', async () => {
-    const doc = await getOrCreateDocument('todo');
-    expect(doc.slug).toBe('todo');
-    expect(doc.content).toBe('');
-    expect(await db.documents.count()).toBe(1);
+  it('does not store anything for an unknown slug until it is saved', async () => {
+    expect(await findDocument('todo')).toBeUndefined();
+    const draft = draftDocument('todo');
+    expect(draft.content).toBe('');
+    expect(await db.documents.count()).toBe(0);
+    await saveDocumentContent(draft, 'buy bread');
+    expect((await findDocument('todo'))?.id).toBe(draft.id);
   });
 
-  it('loads an existing document without duplicating it', async () => {
-    const a = await getOrCreateDocument('todo');
-    await saveDocumentContent(a, 'buy bread');
-    const b = await getOrCreateDocument('todo');
-    expect(b.id).toBe(a.id);
-    expect(b.content).toBe('buy bread');
-    expect(await db.documents.count()).toBe(1);
+  it('does not store an empty draft', async () => {
+    await saveDocumentContent(draftDocument('todo'), '');
+    expect(await db.documents.count()).toBe(0);
   });
 
-  it('does not duplicate on concurrent access to the same slug', async () => {
-    const docs = await Promise.all([getOrCreateDocument('x'), getOrCreateDocument('x'), getOrCreateDocument('x')]);
-    expect(new Set(docs.map((d) => d.id)).size).toBe(1);
+  it('removes the document when its content is cleared', async () => {
+    const doc = await put('todo', 'buy bread');
+    await saveDocumentContent(doc, '');
+    expect(await findDocument('todo')).toBeUndefined();
+  });
+
+  it('saves to the existing document without duplicating it', async () => {
+    const a = await put('todo', 'buy bread');
+    await saveDocumentContent(draftDocument('todo'), 'buy milk'); // e.g. a draft from another tab
     expect(await db.documents.count()).toBe(1);
+    expect((await findDocument('todo'))?.id).toBe(a.id);
+    expect((await findDocument('todo'))?.content).toBe('buy milk');
   });
 
   it('updates updatedAt on save', async () => {
-    const doc = await getOrCreateDocument('a');
+    const doc = await put('a');
     const ts = await saveDocumentContent(doc, 'hi');
     const stored = await db.documents.get(doc.id);
     expect(stored?.updatedAt).toBe(ts);
@@ -54,16 +67,15 @@ describe('documents', () => {
   });
 
   it('recreates the document if it was deleted in another tab', async () => {
-    const doc = await getOrCreateDocument('a');
+    const doc = await put('a');
     await deleteDocument(doc.id);
     await saveDocumentContent(doc, 'still here');
-    const stored = await getOrCreateDocument('a');
-    expect(stored.content).toBe('still here');
+    expect((await findDocument('a'))?.content).toBe('still here');
   });
 
   it('lists by most recently updated', async () => {
-    const a = await getOrCreateDocument('a');
-    await getOrCreateDocument('b');
+    const a = await put('a');
+    await put('b');
     await new Promise((r) => setTimeout(r, 5));
     await saveDocumentContent(a, 'new');
     expect((await listDocuments()).map((d) => d.slug)).toEqual(['a', 'b']);
@@ -72,20 +84,18 @@ describe('documents', () => {
 
 describe('backup', () => {
   it('exports and restores all documents', async () => {
-    const a = await getOrCreateDocument('a');
-    await saveDocumentContent(a, 'content A');
-    await getOrCreateDocument('b');
+    await put('a', 'content A');
+    await put('b');
     const json = JSON.stringify(await createBackup());
 
     await db.documents.clear();
     const result = await importDocuments(parseBackup(json));
     expect(result).toEqual({ added: 2, updated: 0, skipped: 0 });
-    expect((await getOrCreateDocument('a')).content).toBe('content A');
+    expect((await findDocument('a'))?.content).toBe('content A');
   });
 
   it('replaces only when the imported version is newer', async () => {
-    const local = await getOrCreateDocument('a');
-    await saveDocumentContent(local, 'local');
+    const local = await put('a', 'local');
     const stored = (await db.documents.get(local.id))!;
 
     const older = { ...stored, id: 'x1', content: 'old', updatedAt: stored.updatedAt - 1000 };

@@ -1,4 +1,4 @@
-import { useSyncExternalStore, type AnchorHTMLAttributes, type MouseEvent } from 'react';
+import { useSyncExternalStore, type ComponentProps, type MouseEvent } from 'react';
 
 const NAV_EVENT = 'localpad:navigate';
 
@@ -40,7 +40,7 @@ export function navigate(appPath: string, { replace = false } = {}) {
   window.dispatchEvent(new Event(NAV_EVENT));
 }
 
-type LinkProps = Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'href'> & { to: string };
+type LinkProps = Omit<ComponentProps<'a'>, 'href'> & { to: string };
 
 /** <a> that navigates via the History API without reloading, but respects Ctrl/Cmd+click and middle click. */
 export function Link({ to, onClick, ...rest }: LinkProps) {
