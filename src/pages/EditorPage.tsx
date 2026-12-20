@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, type Document } from '../lib/db';
-import { deleteDocument, getOrCreateDocument, saveDocumentContent } from '../lib/documents';
+import { deleteDocument, draftDocument, findDocument, saveDocumentContent } from '../lib/documents';
 import { Link, navigate } from '../lib/router';
 import { Logo } from '../components/Logo';
 import { useOnline } from '../lib/useOnline';
@@ -22,7 +22,8 @@ const STATUS_LABEL: Record<SaveStatus, string> = {
 };
 
 export function EditorPage({ slug }: { slug: string }) {
-  const [doc, setDoc] = useState<Document | null>(null);
+  /** True once the stored document (or a fresh draft) has been loaded. */
+  const [ready, setReady] = useState(false);
   const [text, setText] = useState('');
   const [status, setStatus] = useState<SaveStatus>('loading');
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -42,13 +43,14 @@ export function EditorPage({ slug }: { slug: string }) {
   useEffect(() => {
     document.title = `/${slug} · LocalPad`;
     let cancelled = false;
-    getOrCreateDocument(slug)
-      .then((d) => {
+    findDocument(slug)
+      .then((stored) => {
         if (cancelled) return;
+        const d = stored ?? draftDocument(slug);
         docRef.current = d;
         textRef.current = d.content;
         savedRef.current = d.content;
-        setDoc(d);
+        setReady(true);
         setText(d.content);
         setStatus('saved');
         requestAnimationFrame(() => textareaRef.current?.focus());
@@ -99,19 +101,24 @@ export function EditorPage({ slug }: { slug: string }) {
   }, [flush]);
 
   // Sync with other tabs: apply external changes when there are no pending local edits.
-  const live = useLiveQuery(() => (doc ? db.documents.get(doc.id) : undefined), [doc?.id]);
+  // Followed by slug, not id: another tab may create (or delete) this page at any time.
+  // undefined = still loading, null = no stored document for this slug.
+  const live = useLiveQuery(async () => (await db.documents.where('slug').equals(slug).first()) ?? null, [slug]);
   useEffect(() => {
-    if (!live || live.content === savedRef.current) return;
+    if (!ready || live === undefined || !docRef.current) return;
     if (textRef.current !== savedRef.current) return; // unsaved local edits take priority
+    if (live) docRef.current = live; // adopt the stored id, e.g. a page created in another tab
+    const content = live?.content ?? '';
+    if (content === savedRef.current) return;
     const el = textareaRef.current;
     const selection = el && document.activeElement === el ? [el.selectionStart, el.selectionEnd] : null;
-    savedRef.current = live.content;
-    textRef.current = live.content;
-    setText(live.content);
+    savedRef.current = content;
+    textRef.current = content;
+    setText(content);
     if (selection && el) {
       requestAnimationFrame(() => el.setSelectionRange(selection[0], selection[1]));
     }
-  }, [live]);
+  }, [live, ready]);
 
   const onChange = (e: ChangeEvent<HTMLTextAreaElement>) => {
     textRef.current = e.target.value;
@@ -123,12 +130,12 @@ export function EditorPage({ slug }: { slug: string }) {
 
   const onDelete = async () => {
     const d = docRef.current;
-    if (!d) return;
+    if (!d || !live) return;
     const ok = await confirm({
       title: 'Delete document?',
       message: (
         <>
-          <code>/{slug}</code> and everything in it will be permanently deleted. This can’t be undone.
+          <code>/{slug}</code> will be permanently deleted. This can’t be undone.
         </>
       ),
     });
@@ -136,7 +143,7 @@ export function EditorPage({ slug }: { slug: string }) {
     window.clearTimeout(timerRef.current);
     docRef.current = null; // prevents a pending save from recreating the document
     await chainRef.current;
-    await deleteDocument(d.id);
+    await deleteDocument(live.id);
     navigate('/');
   };
 
@@ -155,7 +162,7 @@ export function EditorPage({ slug }: { slug: string }) {
             <span className="save-label">{STATUS_LABEL[status]}</span>
           </span>
           <ThemeToggle />
-          <button className="btn btn-icon" onClick={onDelete} disabled={!doc} title="Delete document" aria-label="Delete document">
+          <button className="btn btn-icon" onClick={onDelete} disabled={!live} title="Delete document" aria-label="Delete document">
             <TrashIcon />
           </button>
         </div>
@@ -169,8 +176,8 @@ export function EditorPage({ slug }: { slug: string }) {
           className="editor"
           value={text}
           onChange={onChange}
-          disabled={!doc}
-          placeholder={doc ? 'Start writing. Everything is saved automatically in this browser.' : ''}
+          disabled={!ready}
+          placeholder={ready ? 'Start writing. Everything is saved automatically in this browser.' : ''}
           spellCheck={false}
           aria-label={`Contents of /${slug}`}
         />

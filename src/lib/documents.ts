@@ -4,25 +4,30 @@ function newId(): string {
   return crypto.randomUUID();
 }
 
-/** Loads the document for a slug or creates an empty one, atomically (safe across tabs). */
-export async function getOrCreateDocument(slug: string): Promise<Document> {
-  return db.transaction('rw', db.documents, async () => {
-    const existing = await db.documents.where('slug').equals(slug).first();
-    if (existing) return existing;
-    const now = Date.now();
-    const doc: Document = { id: newId(), slug, content: '', createdAt: now, updatedAt: now };
-    await db.documents.add(doc);
-    return doc;
-  });
+/** Returns the stored document for a slug, if any. Visiting a URL no longer creates one. */
+export async function findDocument(slug: string): Promise<Document | undefined> {
+  return db.documents.where('slug').equals(slug).first();
+}
+
+/** In-memory document for a slug that has not been saved yet. It is stored on its first non-empty save. */
+export function draftDocument(slug: string): Document {
+  const now = Date.now();
+  return { id: newId(), slug, content: '', createdAt: now, updatedAt: now };
 }
 
 /**
- * Saves the content. If the document was deleted in another tab while it was
- * open here, it is recreated so that what was typed is not lost.
+ * Saves the content. The document is created on its first non-empty save, and
+ * recreated if it was deleted in another tab while open here, so typed text is
+ * never lost. Saving empty content removes the document: an empty page does not
+ * exist, which keeps visited-but-unused URLs (and folders) from leaving records.
  */
 export async function saveDocumentContent(doc: Pick<Document, 'id' | 'slug' | 'createdAt'>, content: string): Promise<number> {
   const updatedAt = Date.now();
   await db.transaction('rw', db.documents, async () => {
+    if (content === '') {
+      await db.documents.where('slug').equals(doc.slug).delete();
+      return;
+    }
     const changed = await db.documents.update(doc.id, { content, updatedAt });
     if (changed === 0) {
       const sameSlug = await db.documents.where('slug').equals(doc.slug).first();

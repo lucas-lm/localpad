@@ -47,7 +47,7 @@ export function HomePage() {
       title: 'Delete document?',
       message: (
         <>
-          <code>/{doc.slug}</code> and everything in it will be permanently deleted. This can’t be undone.
+          <code>/{doc.slug}</code> will be permanently deleted. This can’t be undone.
         </>
       ),
     });
