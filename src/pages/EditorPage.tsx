@@ -7,6 +7,8 @@ import { Logo } from '../components/Logo';
 import { useOnline } from '../lib/useOnline';
 import { useConfirm } from '../components/ConfirmDialog';
 import { ThemeToggle } from '../lib/theme';
+import { ancestors } from '../lib/folders';
+import { slugToPath } from '../lib/slug';
 
 type SaveStatus = 'loading' | 'saved' | 'pending' | 'saving' | 'error';
 
@@ -154,7 +156,7 @@ export function EditorPage({ slug }: { slug: string }) {
           <Logo size={22} />
           <span className="brand-name">LocalPad</span>
         </Link>
-        <span className="crumb" title={`/${slug}`}>/{slug}</span>
+        <Breadcrumb slug={slug} />
         <div className="topbar-right">
           {!online && <span className="pill">Offline</span>}
           <span className={`save-status save-${status}`} role="status" aria-live="polite">
@@ -184,6 +186,27 @@ export function EditorPage({ slug }: { slug: string }) {
       )}
       {confirmDialog}
     </div>
+  );
+}
+
+/** Clickable path: every ancestor opens its folder view, whether or not it has content. */
+function Breadcrumb({ slug }: { slug: string }) {
+  const crumbs = ancestors(slug);
+  return (
+    <nav className="crumb" aria-label="Path" title={`/${slug}`}>
+      <ol>
+        {crumbs.map((c, i) => (
+          <li key={c.slug}>
+            <span className="crumb-sep" aria-hidden="true">/</span>
+            {i === crumbs.length - 1 ? (
+              <span aria-current="page">{c.name}</span>
+            ) : (
+              <Link to={slugToPath(c.slug)}>{c.name}</Link>
+            )}
+          </li>
+        ))}
+      </ol>
+    </nav>
   );
 }
 
