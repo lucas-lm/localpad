@@ -29,8 +29,9 @@ The repo includes a [dev container](.devcontainer/devcontainer.json) with Node 2
 - **Slugs** are normalized: lowercase, spaces become `-`, extra slashes are removed. `/Project Ideas/` → `/project-ideas`. Inner slashes are allowed (`/work/meeting`).
 - **Folders** come from nested slugs: `/work/meetings/q1` puts `q1` in the folder `/work/meetings`, which sits in `/work`. Folders aren't stored separately. A slug can be a page (it has content), a folder (pages live below it), or both.
   - The top bar shows the path as a breadcrumb. Each segment opens that folder.
-  - A page with children shows a collapsible index of its direct sub-pages and sub-folders. The index is open when the page has no content of its own.
-  - **Delete page** (trash icon) removes only the current page and keeps everything below it. **Delete folder** (in the index) removes the page and everything below it.
+  - The **side panel** shows every page as a tree, like a file explorer. Click a chevron to fold or unfold a folder; click a name to open it. The open page's path unfolds automatically. Toggle the panel with the button at the left of the top bar (on phones it opens as an overlay).
+  - Keyboard: <kbd>↑</kbd>/<kbd>↓</kbd> move, <kbd>→</kbd> unfolds or enters a folder, <kbd>←</kbd> folds or goes to the parent, <kbd>Home</kbd>/<kbd>End</kbd> jump, <kbd>Enter</kbd> opens, <kbd>Delete</kbd> deletes the focused folder.
+  - **Delete page** (trash icon in the top bar) removes only the current page and keeps everything below it. **Delete folder** (trash icon on a folder's row in the tree) removes the page and everything below it.
 - **Empty pages aren't stored**: a document is saved on its first keystroke, and clearing all its text removes it. Browsing URLs and folders leaves nothing behind.
 - **Autosave** runs 400 ms after you stop typing, and also when switching tabs, closing the page or navigating away. The indicator shows *Editing… / Saving… / Saved / Save failed* (on failure it retries every 3 s).
 - **Multiple tabs**: the same page open in two tabs stays in sync (Dexie `liveQuery`). Unsaved local edits take priority.
@@ -58,8 +59,9 @@ src/
   lib/folders.ts       Folders derived from nested slugs (path, children, delete folder)
   lib/router.tsx       Minimal History API router (base-path aware)
   pages/HomePage.tsx   List, search and backup
-  pages/EditorPage.tsx Editor with autosave, breadcrumb and folder index
-  components/FolderIndex.tsx  Index of a page's children
+  pages/EditorPage.tsx Editor with autosave and breadcrumb
+  components/Sidebar.tsx      Collapsible side panel
+  components/PageTree.tsx     Keyboard-navigable tree of pages and folders
 scripts/generate-icons.mjs  Generates the PWA PNG icons (npm run icons)
 scripts/spa-fallback.mjs    Copies index.html to 404.html during the build
 ```
