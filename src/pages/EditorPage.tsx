@@ -7,7 +7,7 @@ import { Logo } from '../components/Logo';
 import { useOnline } from '../lib/useOnline';
 import { useConfirm } from '../components/ConfirmDialog';
 import { ThemeToggle } from '../lib/theme';
-import { ancestors, folderChildren, listDescendants } from '../lib/folders';
+import { ancestors, deleteFolder, folderChildren, listDescendants } from '../lib/folders';
 import { FolderIndex } from '../components/FolderIndex';
 import { slugToPath } from '../lib/slug';
 
@@ -138,23 +138,61 @@ export function EditorPage({ slug }: { slug: string }) {
     timerRef.current = window.setTimeout(flush, SAVE_DELAY_MS);
   };
 
+  /** Stops pending saves so they cannot recreate what is about to be deleted. */
+  const stopSaving = async () => {
+    window.clearTimeout(timerRef.current);
+    docRef.current = null;
+    await chainRef.current;
+  };
+
+  /** Deletes only this page. Its children stay, so the URL keeps working as a folder. */
   const onDelete = async () => {
-    const d = docRef.current;
-    if (!d || !live) return;
+    if (!docRef.current || !live) return;
     const ok = await confirm({
-      title: 'Delete document?',
-      message: (
+      title: 'Delete page?',
+      message: isFolder ? (
+        <>
+          The content of <code>/{slug}</code> will be permanently deleted. The pages inside it are kept. This can’t be undone.
+        </>
+      ) : (
         <>
           <code>/{slug}</code> will be permanently deleted. This can’t be undone.
         </>
       ),
     });
     if (!ok) return;
-    window.clearTimeout(timerRef.current);
-    docRef.current = null; // prevents a pending save from recreating the document
-    await chainRef.current;
+    await stopSaving();
     await deleteDocument(live.id);
-    navigate('/');
+    if (!isFolder) {
+      navigate('/');
+      return;
+    }
+    const draft = draftDocument(slug);
+    docRef.current = draft;
+    textRef.current = '';
+    savedRef.current = '';
+    setText('');
+    setStatus('saved');
+    setIndexOpen(true);
+  };
+
+  /** Deletes this page and everything below it. */
+  const onDeleteFolder = async () => {
+    const count = (descendants?.length ?? 0) + (live ? 1 : 0);
+    const ok = await confirm({
+      title: 'Delete folder?',
+      message: (
+        <>
+          <code>/{slug}</code> and everything inside it ({count} document{count === 1 ? '' : 's'}) will be permanently deleted. This can’t be undone.
+        </>
+      ),
+      confirmLabel: `Delete ${count} document${count === 1 ? '' : 's'}`,
+    });
+    if (!ok) return;
+    await stopSaving();
+    await deleteFolder(slug);
+    const parent = slug.includes('/') ? slug.slice(0, slug.lastIndexOf('/')) : '';
+    navigate(parent ? slugToPath(parent) : '/');
   };
 
   return (
@@ -172,14 +210,31 @@ export function EditorPage({ slug }: { slug: string }) {
             <span className="save-label">{STATUS_LABEL[status]}</span>
           </span>
           <ThemeToggle />
-          <button className="btn btn-icon" onClick={onDelete} disabled={!live} title="Delete document" aria-label="Delete document">
+          <button className="btn btn-icon" onClick={onDelete} disabled={!live} title="Delete page" aria-label="Delete page">
             <TrashIcon />
           </button>
         </div>
       </header>
 
       {!loadError && (
-        <FolderIndex slug={slug} entries={children} open={indexOpen} onToggle={setIndexOpen} />
+        <FolderIndex
+          slug={slug}
+          entries={children}
+          open={indexOpen}
+          onToggle={setIndexOpen}
+          actions={
+            <button
+              type="button"
+              className="btn btn-small btn-danger-ghost"
+              onClick={(e) => {
+                e.preventDefault(); // inside <summary>: don't toggle the panel
+                void onDeleteFolder();
+              }}
+            >
+              <TrashIcon /> Delete folder
+            </button>
+          }
+        />
       )}
 
       {loadError ? (
