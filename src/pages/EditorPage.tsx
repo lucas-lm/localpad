@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, type Document } from '../lib/db';
 import { deleteDocument, draftDocument, findDocument, saveDocumentContent } from '../lib/documents';
@@ -7,8 +7,9 @@ import { Logo } from '../components/Logo';
 import { useOnline } from '../lib/useOnline';
 import { useConfirm } from '../components/ConfirmDialog';
 import { ThemeToggle } from '../lib/theme';
-import { ancestors, deleteFolder, folderChildren, listDescendants } from '../lib/folders';
-import { FolderIndex } from '../components/FolderIndex';
+import { ancestors, listDescendants } from '../lib/folders';
+import { registerEditor } from '../lib/activeEditor';
+import { SidebarToggle } from '../components/Sidebar';
 import { slugToPath } from '../lib/slug';
 
 type SaveStatus = 'loading' | 'saved' | 'pending' | 'saving' | 'error';
@@ -27,8 +28,6 @@ const STATUS_LABEL: Record<SaveStatus, string> = {
 export function EditorPage({ slug }: { slug: string }) {
   /** True once the stored document (or a fresh draft) has been loaded. */
   const [ready, setReady] = useState(false);
-  /** Children panel: open by default when the page has no content of its own. */
-  const [indexOpen, setIndexOpen] = useState(false);
   const [text, setText] = useState('');
   const [status, setStatus] = useState<SaveStatus>('loading');
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -56,7 +55,6 @@ export function EditorPage({ slug }: { slug: string }) {
         textRef.current = d.content;
         savedRef.current = d.content;
         setReady(true);
-        setIndexOpen(d.content === '');
         setText(d.content);
         setStatus('saved');
         requestAnimationFrame(() => textareaRef.current?.focus());
@@ -127,8 +125,8 @@ export function EditorPage({ slug }: { slug: string }) {
   }, [live, ready]);
 
   const descendants = useLiveQuery(() => listDescendants(slug), [slug]);
-  const children = useMemo(() => folderChildren(slug, descendants ?? []), [slug, descendants]);
-  const isFolder = children.length > 0;
+  /** Pages live below this slug, so it stays a folder even without content of its own. */
+  const isFolder = !!descendants?.some((d) => d.content);
 
   const onChange = (e: ChangeEvent<HTMLTextAreaElement>) => {
     textRef.current = e.target.value;
@@ -139,11 +137,14 @@ export function EditorPage({ slug }: { slug: string }) {
   };
 
   /** Stops pending saves so they cannot recreate what is about to be deleted. */
-  const stopSaving = async () => {
+  const stopSaving = useCallback(async () => {
     window.clearTimeout(timerRef.current);
     docRef.current = null;
     await chainRef.current;
-  };
+  }, []);
+
+  // Lets the sidebar stop these saves before it deletes a folder containing this page.
+  useEffect(() => registerEditor({ slug, release: stopSaving }), [slug, stopSaving]);
 
   /** Deletes only this page. Its children stay, so the URL keeps working as a folder. */
   const onDelete = async () => {
@@ -173,31 +174,12 @@ export function EditorPage({ slug }: { slug: string }) {
     savedRef.current = '';
     setText('');
     setStatus('saved');
-    setIndexOpen(true);
-  };
-
-  /** Deletes this page and everything below it. */
-  const onDeleteFolder = async () => {
-    const count = (descendants?.length ?? 0) + (live ? 1 : 0);
-    const ok = await confirm({
-      title: 'Delete folder?',
-      message: (
-        <>
-          <code>/{slug}</code> and everything inside it ({count} document{count === 1 ? '' : 's'}) will be permanently deleted. This can’t be undone.
-        </>
-      ),
-      confirmLabel: `Delete ${count} document${count === 1 ? '' : 's'}`,
-    });
-    if (!ok) return;
-    await stopSaving();
-    await deleteFolder(slug);
-    const parent = slug.includes('/') ? slug.slice(0, slug.lastIndexOf('/')) : '';
-    navigate(parent ? slugToPath(parent) : '/');
   };
 
   return (
     <div className="editor-page">
       <header className="topbar">
+        <SidebarToggle />
         <Link to="/" className="brand" title="All documents">
           <Logo size={22} />
           <span className="brand-name">LocalPad</span>
@@ -215,27 +197,6 @@ export function EditorPage({ slug }: { slug: string }) {
           </button>
         </div>
       </header>
-
-      {!loadError && (
-        <FolderIndex
-          slug={slug}
-          entries={children}
-          open={indexOpen}
-          onToggle={setIndexOpen}
-          actions={
-            <button
-              type="button"
-              className="btn btn-small btn-danger-ghost"
-              onClick={(e) => {
-                e.preventDefault(); // inside <summary>: don't toggle the panel
-                void onDeleteFolder();
-              }}
-            >
-              <TrashIcon /> Delete folder
-            </button>
-          }
-        />
-      )}
 
       {loadError ? (
         <p className="error-box">{loadError}</p>

@@ -31,31 +31,6 @@ function prefixOf(slug: string): string {
   return slug ? slug + '/' : '';
 }
 
-/**
- * Direct children of `slug` ("" = top level), derived from the documents below it.
- * A child is listed even with no document of its own when something lives under
- * it, so `a/b/c` alone shows `b` as a folder inside `a`. Folders come first, then
- * pages, each sorted by name.
- */
-export function folderChildren(slug: string, docs: Entry[]): FolderEntry[] {
-  const prefix = prefixOf(slug);
-  const children = new Map<string, FolderEntry>();
-  for (const doc of docs) {
-    if (!doc.content || !doc.slug.startsWith(prefix) || doc.slug.length === prefix.length) continue;
-    const rest = doc.slug.slice(prefix.length);
-    const cut = rest.indexOf('/');
-    const name = cut === -1 ? rest : rest.slice(0, cut);
-    let child = children.get(name);
-    if (!child) {
-      child = { name, slug: prefix + name, isPage: false, descendants: 0 };
-      children.set(name, child);
-    }
-    if (cut === -1) child.isPage = true;
-    else child.descendants++;
-  }
-  return [...children.values()].sort(byFolderThenName);
-}
-
 export interface TreeNode extends FolderEntry {
   /** Direct children, folders first, then by name. */
   children: TreeNode[];

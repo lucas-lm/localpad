@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { db } from '../db';
 import { draftDocument, findDocument, saveDocumentContent } from '../documents';
-import { ancestors, buildTree, deleteFolder, findNode, folderChildren, listDescendants, type TreeNode } from '../folders';
+import { ancestors, buildTree, deleteFolder, findNode, listDescendants, type TreeNode } from '../folders';
 
 beforeEach(async () => {
   await db.documents.clear();
@@ -21,32 +21,6 @@ describe('ancestors', () => {
       { name: 'q1', slug: 'work/meetings/q1' },
     ]);
     expect(ancestors('todo')).toEqual([{ name: 'todo', slug: 'todo' }]);
-  });
-});
-
-describe('folderChildren', () => {
-  it('lists direct children with page and folder flags', () => {
-    const docs = [doc('work'), doc('work/ideas'), doc('work/meetings'), doc('work/meetings/q1'), doc('work/meetings/q2'), doc('home')];
-    expect(folderChildren('work', docs)).toEqual([
-      { name: 'meetings', slug: 'work/meetings', isPage: true, descendants: 2 },
-      { name: 'ideas', slug: 'work/ideas', isPage: true, descendants: 0 },
-    ]);
-  });
-
-  it('lists intermediate folders that have no document of their own', () => {
-    expect(folderChildren('a', [doc('a/b/c')])).toEqual([{ name: 'b', slug: 'a/b', isPage: false, descendants: 1 }]);
-  });
-
-  it('does not treat a shared name prefix as a child', () => {
-    expect(folderChildren('work', [doc('workshop'), doc('workshop/x')])).toEqual([]);
-  });
-
-  it('ignores empty documents', () => {
-    expect(folderChildren('a', [doc('a/b', ''), doc('a/c/d', '')])).toEqual([]);
-  });
-
-  it('supports the top level', () => {
-    expect(folderChildren('', [doc('b'), doc('a/x')]).map((c) => c.slug)).toEqual(['a', 'b']);
   });
 });
 
