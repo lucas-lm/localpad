@@ -161,6 +161,71 @@ code { font-family: var(--mono); font-size: 0.92em; }
 }
 .editor::placeholder { color: var(--muted); }
 
+/* Folder index (children of the current page) */
+.folder-index {
+  width: 100%;
+  max-width: 920px;
+  margin: 0 auto;
+  padding: 12px max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left));
+  flex-shrink: 0;
+}
+.folder-index summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  font-size: 13px;
+  color: var(--muted);
+  cursor: pointer;
+  list-style: none;
+  border-radius: 6px;
+}
+.folder-index summary::-webkit-details-marker { display: none; }
+.folder-index summary::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+  margin: 0 4px 0 2px;
+  transition: transform 120ms ease-out;
+}
+.folder-index[open] summary::before { transform: rotate(45deg); }
+.folder-index summary:hover { color: var(--text); }
+.folder-summary { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.folder-summary code { overflow-wrap: anywhere; }
+.folder-actions { margin-left: auto; display: inline-flex; }
+
+.folder-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 6px;
+  margin: 8px 0 4px;
+  padding: 0 0 12px;
+  list-style: none;
+  border-bottom: 1px solid var(--border);
+  max-height: 40vh;
+  overflow-y: auto;
+}
+.folder-list li { min-width: 0; }
+.folder-entry {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  text-decoration: none;
+  font: 14px var(--mono);
+  color: var(--text);
+}
+.folder-entry svg { flex-shrink: 0; color: var(--muted); }
+.folder-entry:hover { background: var(--hover); }
+.folder-entry-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.folder-entry-count { font: 12px var(--sans); color: var(--muted); }
+
 .error-box { margin: 24px 16px; color: var(--danger); }
 
 /* Home */
@@ -283,5 +348,6 @@ h2 { margin: 0 0 8px; font-size: 13px; font-weight: 600; text-transform: upperca
   .brand-name { display: none; }
   .save-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .doc-time { display: none; }
+  .folder-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .home { padding-top: 24px; }
 }

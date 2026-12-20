@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, type Document } from '../lib/db';
 import { deleteDocument, draftDocument, findDocument, saveDocumentContent } from '../lib/documents';
@@ -7,7 +7,8 @@ import { Logo } from '../components/Logo';
 import { useOnline } from '../lib/useOnline';
 import { useConfirm } from '../components/ConfirmDialog';
 import { ThemeToggle } from '../lib/theme';
-import { ancestors } from '../lib/folders';
+import { ancestors, folderChildren, listDescendants } from '../lib/folders';
+import { FolderIndex } from '../components/FolderIndex';
 import { slugToPath } from '../lib/slug';
 
 type SaveStatus = 'loading' | 'saved' | 'pending' | 'saving' | 'error';
@@ -26,6 +27,8 @@ const STATUS_LABEL: Record<SaveStatus, string> = {
 export function EditorPage({ slug }: { slug: string }) {
   /** True once the stored document (or a fresh draft) has been loaded. */
   const [ready, setReady] = useState(false);
+  /** Children panel: open by default when the page has no content of its own. */
+  const [indexOpen, setIndexOpen] = useState(false);
   const [text, setText] = useState('');
   const [status, setStatus] = useState<SaveStatus>('loading');
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -53,6 +56,7 @@ export function EditorPage({ slug }: { slug: string }) {
         textRef.current = d.content;
         savedRef.current = d.content;
         setReady(true);
+        setIndexOpen(d.content === '');
         setText(d.content);
         setStatus('saved');
         requestAnimationFrame(() => textareaRef.current?.focus());
@@ -122,6 +126,10 @@ export function EditorPage({ slug }: { slug: string }) {
     }
   }, [live, ready]);
 
+  const descendants = useLiveQuery(() => listDescendants(slug), [slug]);
+  const children = useMemo(() => folderChildren(slug, descendants ?? []), [slug, descendants]);
+  const isFolder = children.length > 0;
+
   const onChange = (e: ChangeEvent<HTMLTextAreaElement>) => {
     textRef.current = e.target.value;
     setText(e.target.value);
@@ -170,6 +178,10 @@ export function EditorPage({ slug }: { slug: string }) {
         </div>
       </header>
 
+      {!loadError && (
+        <FolderIndex slug={slug} entries={children} open={indexOpen} onToggle={setIndexOpen} />
+      )}
+
       {loadError ? (
         <p className="error-box">{loadError}</p>
       ) : (
@@ -179,7 +191,13 @@ export function EditorPage({ slug }: { slug: string }) {
           value={text}
           onChange={onChange}
           disabled={!ready}
-          placeholder={ready ? 'Start writing. Everything is saved automatically in this browser.' : ''}
+          placeholder={
+            !ready
+              ? ''
+              : isFolder
+                ? 'Write here to turn this folder into a page. Everything is saved automatically in this browser.'
+                : 'Start writing. Everything is saved automatically in this browser.'
+          }
           spellCheck={false}
           aria-label={`Contents of /${slug}`}
         />
