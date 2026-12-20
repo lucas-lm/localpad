@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { db } from '../db';
 import { draftDocument, findDocument, saveDocumentContent } from '../documents';
-import { ancestors, deleteFolder, folderChildren, listDescendants } from '../folders';
+import { ancestors, buildTree, deleteFolder, findNode, folderChildren, listDescendants, type TreeNode } from '../folders';
 
 beforeEach(async () => {
   await db.documents.clear();
@@ -47,6 +47,31 @@ describe('folderChildren', () => {
 
   it('supports the top level', () => {
     expect(folderChildren('', [doc('b'), doc('a/x')]).map((c) => c.slug)).toEqual(['a', 'b']);
+  });
+});
+
+describe('buildTree', () => {
+  const outline = (nodes: TreeNode[]): unknown[] =>
+    nodes.map((n) => (n.children.length ? { [n.name + (n.isPage ? '*' : '')]: outline(n.children) } : n.name));
+
+  it('nests pages under their folders, folders first', () => {
+    const tree = buildTree([doc('work'), doc('work/ideas'), doc('work/meetings/q1'), doc('work/meetings/q2'), doc('todo'), doc('a/b/c')]);
+    expect(outline(tree)).toEqual([{ a: [{ b: ['c'] }] }, { 'work*': [{ meetings: ['q1', 'q2'] }, 'ideas'] }, 'todo']);
+  });
+
+  it('counts pages below each node', () => {
+    const tree = buildTree([doc('work'), doc('work/ideas'), doc('work/meetings/q1')]);
+    expect(findNode(tree, 'work')).toMatchObject({ isPage: true, descendants: 2 });
+    expect(findNode(tree, 'work/meetings')).toMatchObject({ isPage: false, descendants: 1 });
+  });
+
+  it('ignores empty documents', () => {
+    expect(buildTree([doc('a', ''), doc('b/c', '')])).toEqual([]);
+  });
+
+  it('finds nothing for unknown slugs', () => {
+    expect(findNode(buildTree([doc('a/b')]), 'a/x')).toBeUndefined();
+    expect(findNode(buildTree([doc('a/b')]), 'workshop')).toBeUndefined();
   });
 });
 

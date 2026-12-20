@@ -53,9 +53,59 @@ export function folderChildren(slug: string, docs: Entry[]): FolderEntry[] {
     if (cut === -1) child.isPage = true;
     else child.descendants++;
   }
-  return [...children.values()].sort(
-    (a, b) => Number(b.descendants > 0) - Number(a.descendants > 0) || a.name.localeCompare(b.name),
-  );
+  return [...children.values()].sort(byFolderThenName);
+}
+
+export interface TreeNode extends FolderEntry {
+  /** Direct children, folders first, then by name. */
+  children: TreeNode[];
+}
+
+const byFolderThenName = (a: FolderEntry, b: FolderEntry) =>
+  Number(b.descendants > 0) - Number(a.descendants > 0) || a.name.localeCompare(b.name);
+
+/**
+ * Full tree of pages and folders, derived from every stored slug. Returns the
+ * top-level nodes. Empty documents are ignored: they are neither pages nor folders.
+ */
+export function buildTree(docs: Entry[]): TreeNode[] {
+  const root: TreeNode = { name: '', slug: '', isPage: false, descendants: 0, children: [] };
+  const index = new Map<string, TreeNode>([['', root]]);
+  for (const doc of docs) {
+    if (!doc.content) continue;
+    const parts = doc.slug.split('/');
+    let parent = root;
+    parts.forEach((name, i) => {
+      const slug = parts.slice(0, i + 1).join('/');
+      let node = index.get(slug);
+      if (!node) {
+        node = { name, slug, isPage: false, descendants: 0, children: [] };
+        index.set(slug, node);
+        parent.children.push(node);
+      }
+      if (i === parts.length - 1) node.isPage = true;
+      else node.descendants++;
+      parent = node;
+    });
+  }
+  const sort = (nodes: TreeNode[]) => {
+    nodes.sort(byFolderThenName);
+    nodes.forEach((n) => sort(n.children));
+  };
+  sort(root.children);
+  return root.children;
+}
+
+/** Finds the node for `slug` in a tree built by `buildTree`. */
+export function findNode(tree: TreeNode[], slug: string): TreeNode | undefined {
+  let nodes = tree;
+  let found: TreeNode | undefined;
+  for (const crumb of ancestors(slug)) {
+    found = nodes.find((n) => n.slug === crumb.slug);
+    if (!found) return undefined;
+    nodes = found.children;
+  }
+  return found;
 }
 
 /** Every document stored below `slug` (not including `slug` itself). Uses the slug index. */
